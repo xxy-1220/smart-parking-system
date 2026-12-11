@@ -1,0 +1,115 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}车场管理 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="page-title mb-1">🏢 车场管理</h4>
+            <small class="text-muted">配置车场基本信息和总车位数</small>
+        </div>
+        <button class="btn btn-primary" onclick="openForm()">➕ 新增车场</button>
+    </div>
+
+    <!-- 车位概览 -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body text-center py-4">
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="display-4 fw-bold text-primary">{{ parking_count }}</div>
+                    <div class="text-muted">当前在场车辆</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="display-4 fw-bold text-info">{{ total_spots }}</div>
+                    <div class="text-muted">总车位数</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="display-4 fw-bold text-{{ rate_color }}">
+                        {{ parking_count }}/{{ total_spots }}
+                    </div>
+                    <div class="text-muted">占用率 {{ occupancy_rate }}%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr><th>ID</th><th>车场名称</th><th>总车位</th><th>地址</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+                {% for pl in parking_lots %}
+                <tr>
+                    <td>{{ pl.id }}</td>
+                    <td class="fw-bold">{{ pl.name }}</td>
+                    <td>{{ pl.total_spots }}</td>
+                    <td class="text-muted">{{ pl.address|default:"-" }}</td>
+                    <td>
+                        {% if pl.is_active %}
+                        <span class="badge bg-success">启用</span>
+                        {% else %}
+                        <span class="badge bg-secondary">停用</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">{{ pl.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick="editItem({{ pl.id }})">编辑</button>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-5">暂无车场数据</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="formModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="formTitle">新增车场</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="lotForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="id" id="form-id">
+                    <div class="mb-3"><label class="form-label">车场名称</label><input class="form-control" name="name" required></div>
+                    <div class="mb-3"><label class="form-label">总车位数</label><input type="number" min="1" class="form-control" name="total_spots" required></div>
+                    <div class="mb-3"><label class="form-label">地址</label><input class="form-control" name="address"></div>
+                    <div class="form-check"><input class="form-check-input" name="is_active" type="checkbox" checked><label class="form-check-label">启用</label></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="saveForm()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function openForm(){ $('#lotForm')[0].reset(); $('#form-id').val(''); $('#formTitle').text('新增车场'); $('#formModal').modal('show'); }
+function editItem(id){
+    var tr = $('button[onclick*="editItem('+id+')"]').closest('tr');
+    var tds = tr.find('td');
+    $('#form-id').val(id);
+    $('#lotForm').find('[name="name"]').val($(tds[1]).text());
+    $('#lotForm').find('[name="total_spots"]').val($(tds[2]).text());
+    $('#lotForm').find('[name="address"]').val($(tds[3]).text()==='-'?'':$(tds[3]).text());
+    $('#lotForm').find('[name="is_active"]').prop('checked', $(tds[4]).text().trim()==='启用');
+    $('#formTitle').text('编辑车场');
+    $('#formModal').modal('show');
+}
+function saveForm(){
+    $.post('/parking-lots/api/save/', $('#lotForm').serialize(), function(res){
+        if (res.status) { showToast('success', '保存成功'); location.reload(); }
+        else alert(res.error);
+    });
+}
+</script>
+{% endblock %}

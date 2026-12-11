@@ -1,0 +1,179 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}数据看板 - 智慧停车管理系统{% endblock %}
+{% block extra_css %}
+<script src="{% static 'vendor/echarts/echarts.min.js' %}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4">
+        <h4 class="page-title">数据看板</h4>
+        <small class="text-muted">实时数据统计 · 今日 {{ now|date:"Y-m-d" }}</small>
+    </div>
+
+    <!-- 指标卡 -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-lg-4 col-xl-2">
+            <div class="metric-card bg-info text-white">
+                <div class="metric-icon">🚗</div>
+                <div class="metric-body">
+                    <div class="metric-value" id="metric-today-entry">-</div>
+                    <div class="metric-label">今日入场</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4 col-xl-2">
+            <div class="metric-card bg-success text-white">
+                <div class="metric-icon">🚪</div>
+                <div class="metric-body">
+                    <div class="metric-value" id="metric-today-exit">-</div>
+                    <div class="metric-label">今日出场</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4 col-xl-2">
+            <div class="metric-card bg-primary text-white">
+                <div class="metric-icon">🅿️</div>
+                <div class="metric-body">
+                    <div class="metric-value"><span id="metric-parking">-</span>/<span id="metric-total">-</span></div>
+                    <div class="metric-label">在场/总车位</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4 col-xl-2">
+            <div class="metric-card bg-warning text-dark">
+                <div class="metric-icon">📈</div>
+                <div class="metric-body">
+                    <div class="metric-value" id="metric-occupancy">-%</div>
+                    <div class="metric-label">占用率</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4 col-xl-2">
+            <div class="metric-card bg-gradient-danger text-white">
+                <div class="metric-icon">💰</div>
+                <div class="metric-body">
+                    <div class="metric-value">¥<span id="metric-income">-</span></div>
+                    <div class="metric-label">今日收入</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4 col-xl-2">
+            <div class="metric-card bg-danger text-white">
+                <div class="metric-icon">⚠️</div>
+                <div class="metric-body">
+                    <div class="metric-value" id="metric-anomaly">-</div>
+                    <div class="metric-label">待处理异常</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图表区 -->
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">📈 近7日收入趋势</h6>
+                </div>
+                <div class="card-body">
+                    <div id="chart-income" style="height: 320px;"></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">🚙 车型分布（近30日）</h6>
+                </div>
+                <div class="card-body">
+                    <div id="chart-type" style="height: 320px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-3">
+        <div class="col-lg-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">⏰ 今日24小时进场分布</h6>
+                </div>
+                <div class="card-body">
+                    <div id="chart-hourly" style="height: 280px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+$(function(){
+    var incomeChart = echarts.init(document.getElementById('chart-income'));
+    var typeChart = echarts.init(document.getElementById('chart-type'));
+    var hourlyChart = echarts.init(document.getElementById('chart-hourly'));
+
+    $.get('/dashboard/api/stats/', function(res){
+        if (!res.status) return;
+        var d = res.data;
+
+        // 指标卡
+        $('#metric-today-entry').text(d.metrics.today_entry);
+        $('#metric-today-exit').text(d.metrics.today_exit);
+        $('#metric-parking').text(d.metrics.parking_count);
+        $('#metric-total').text(d.metrics.total_spots);
+        $('#metric-occupancy').text(d.metrics.occupancy_rate + '%');
+        $('#metric-income').text(d.metrics.today_income.toFixed(2));
+        $('#metric-anomaly').text(d.metrics.pending_anomalies);
+
+        // 近7日收入趋势 - 折线图
+        incomeChart.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['收入', '入场', '出场'] },
+            grid: { left: 50, right: 30, top: 40, bottom: 30 },
+            xAxis: { type: 'category', data: d.income_trend.map(function(x){ return x.date; }) },
+            yAxis: { type: 'value' },
+            series: [
+                { name: '收入', type: 'line', smooth: true, data: d.income_trend.map(function(x){ return x.income; }),
+                  itemStyle:{color:'#f39c12'}, areaStyle:{color:'rgba(243,156,18,0.2)'} },
+                { name: '入场', type: 'line', smooth: true, data: d.income_trend.map(function(x){ return x.entry_count; }),
+                  itemStyle:{color:'#17a2b8'} },
+                { name: '出场', type: 'line', smooth: true, data: d.income_trend.map(function(x){ return x.exit_count; }),
+                  itemStyle:{color:'#28a745'} },
+            ]
+        });
+
+        // 车型分布 - 饼图
+        typeChart.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+            legend: { orient: 'vertical', right: 10, top: 'center' },
+            series: [{
+                type: 'pie', radius: ['40%', '70%'], center: ['40%', '50%'],
+                label: { show: true, formatter: '{b}\n{d}%' },
+                data: d.vehicle_type_dist
+            }]
+        });
+
+        // 24小时进场 - 柱状图
+        hourlyChart.setOption({
+            tooltip: { trigger: 'axis' },
+            grid: { left: 50, right: 30, top: 20, bottom: 40 },
+            xAxis: { type: 'category', data: Array.from({length:24}, (_,i)=>i+':00') },
+            yAxis: { type: 'value' },
+            series: [{
+                type: 'bar', data: d.hourly_distribution, barWidth: '60%',
+                itemStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[
+                    {offset:0, color:'#667eea'}, {offset:1, color:'#764ba2'}
+                ]) }
+            }]
+        });
+    });
+
+    $(window).on('resize', function(){
+        incomeChart.resize(); typeChart.resize(); hourlyChart.resize();
+    });
+});
+</script>
+{% endblock %}

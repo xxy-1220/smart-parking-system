@@ -1,0 +1,109 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}异常台账 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="page-title mb-1">⚠️ 异常台账</h4>
+            <small class="text-muted">无入场记录、重复入场、车位已满、低置信度等异常</small>
+        </div>
+        <span class="badge bg-danger fs-6" id="pending-badge">待处理：0</span>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-auto">
+            <select id="f-resolved" class="form-select" onchange="loadData(1)">
+                <option value="">全部</option>
+                <option value="false">待处理</option>
+                <option value="true">已处理</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" onclick="loadData(1)">🔍 查询</button>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>车牌号</th>
+                        <th>异常类型</th>
+                        <th>说明</th>
+                        <th>处理状态</th>
+                        <th>处理人</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+            <small class="text-muted" id="pagination-info"></small>
+            <nav><ul class="pagination mb-0" id="pagination"></ul></nav>
+        </div>
+    </div>
+</div>
+
+<script>
+var currentPage = 1;
+
+function loadData(page) {
+    currentPage = page;
+    tableLoading('table-body', 8);
+
+    httpGet('/anomalies/api/list/', {
+        page: page,
+        page_size: 15,
+        is_resolved: document.getElementById('f-resolved').value
+    }).then(function (res) {
+        if (!res.status) { tableError('table-body', 8, res.error || '接口返回失败'); return; }
+
+        var d = res.data;
+        document.getElementById('pending-badge').textContent = '待处理：' + d.pending_count;
+
+        if (!d.list || d.list.length === 0) {
+            tableEmpty('table-body', 8, '暂无异常记录');
+        } else {
+            var html = '';
+            d.list.forEach(function (a) {
+                html += '<tr class="' + (a.is_resolved ? 'table-success' : 'table-warning') + '">' +
+                    '<td>' + a.id + '</td>' +
+                    '<td class="fw-bold text-primary">' + a.plate_number + '</td>' +
+                    '<td><span class="badge bg-warning text-dark">' + a.anomaly_type + '</span></td>' +
+                    '<td class="small">' + (a.description || '') + '</td>' +
+                    '<td>' + (a.is_resolved ? '<span class="badge bg-success">已处理</span>' : '<span class="badge bg-danger">待处理</span>') + '</td>' +
+                    '<td>' + (a.resolver || '-') + '</td>' +
+                    '<td class="small">' + a.created_at + '</td>' +
+                    '<td>' + (a.is_resolved ? '-' : '<button class="btn btn-sm btn-outline-success" onclick="resolve(' + a.id + ')">标记已处理</button>') + '</td>' +
+                    '</tr>';
+            });
+            document.getElementById('table-body').innerHTML = html;
+        }
+
+        document.getElementById('pagination-info').textContent = '共 ' + d.total + ' 条';
+        renderPagination('pagination', d.total_pages, d.page, loadData);
+    }).catch(function (err) {
+        tableError('table-body', 8, err.message);
+        console.error('anomaly load error', err);
+    });
+}
+
+function resolve(id) {
+    confirmMsg('确认标记此异常为已处理？', function () {
+        httpPost('/anomalies/api/resolve/', { id: id }).then(function (res) {
+            if (res.status) { showToast('success', '已标记处理'); loadData(currentPage); }
+            else showToast('error', res.error || '操作失败');
+        }).catch(function (err) { showToast('error', '操作失败：' + err.message); });
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () { loadData(1); });
+</script>
+{% endblock %}

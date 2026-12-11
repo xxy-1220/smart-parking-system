@@ -1,0 +1,309 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}车辆档案 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="page-title mb-1">🚗 车辆档案</h4>
+            <small class="text-muted">管理系统内所有注册车辆信息</small>
+        </div>
+        <button class="btn btn-primary" onclick="openForm()">➕ 新增车辆</button>
+    </div>
+
+    <!-- 搜索栏 -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body py-2">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-4">
+                    <input type="text" id="search-keyword" class="form-control" placeholder="搜索车牌/车主/手机号" onkeydown="if(event.key==='Enter')loadData(1)">
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-outline-primary" onclick="loadData(1)">🔍 搜索</button>
+                    <button class="btn btn-outline-secondary" onclick="resetSearch()">重置</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 表格 -->
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>车辆照片</th>
+                        <th>车牌号</th>
+                        <th>车主</th>
+                        <th>手机号</th>
+                        <th>车型</th>
+                        <th>月卡</th>
+                        <th>状态</th>
+                        <th style="width:180px">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body">
+                    <tr><td colspan="9" class="text-center py-5"><div class="spinner-border text-primary"></div><div class="mt-2 text-muted">加载中...</div></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+            <small class="text-muted" id="pagination-info">共 0 条</small>
+            <nav><ul class="pagination mb-0" id="pagination"></ul></nav>
+        </div>
+    </div>
+</div>
+
+<!-- 表单弹窗 -->
+<div class="modal fade" id="formModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="formTitle">新增车辆</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="vehicleForm" enctype="multipart/form-data" onsubmit="return false;">
+                    {% csrf_token %}
+                    <input type="hidden" name="id" id="form-id">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">车牌号 <span class="text-danger">*</span></label>
+                            <input type="text" name="plate_number" id="id_plate_number" class="form-control" required
+                                   placeholder="例如：京A12345" style="text-transform:uppercase;">
+                            <small class="text-danger d-block" id="err-plate_number"></small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">车型</label>
+                            <select name="vehicle_type" class="form-select" required>
+                                <option value="sedan">轿车</option>
+                                <option value="suv">SUV</option>
+                                <option value="truck">货车</option>
+                                <option value="bus">客车</option>
+                                <option value="electric">电动车</option>
+                                <option value="other">其他</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">车主姓名</label>
+                            <input type="text" name="owner" class="form-control" placeholder="车主姓名">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">手机号</label>
+                            <input type="text" name="phone" class="form-control" placeholder="手机号">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">状态</label>
+                            <select name="status" class="form-select">
+                                <option value="active">正常</option>
+                                <option value="disabled">禁用</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">车辆照片</label>
+                            <input type="file" name="photo" class="form-control" accept="image/*">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveForm()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ========== 原生 JS 封装（不依赖 jQuery fetch） ==========
+function getCookie(name) {
+    var cookies = document.cookie ? document.cookie.split(';') : [];
+    for (var i = 0; i < cookies.length; i++) {
+        var c = cookies[i].trim();
+        if (c.indexOf(name + '=') === 0) return decodeURIComponent(c.substring(name.length + 1));
+    }
+    return '';
+}
+
+function httpGet(url) {
+    return fetch(url, { credentials: 'same-origin' }).then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+    });
+}
+
+function httpPost(url, formData) {
+    var csrf = getCookie('csrftoken');
+    var fd = formData instanceof FormData ? formData : new FormData();
+    if (!(formData instanceof FormData)) {
+        Object.keys(formData).forEach(function(k){ fd.append(k, formData[k]); });
+    }
+    fd.append('csrfmiddlewaretoken', csrf);
+    return fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+    });
+}
+
+// ========== Toast ==========
+function showToast(type, msg) {
+    var cls = {success:'bg-success',error:'bg-danger',warning:'bg-warning',info:'bg-info'}[type]||'bg-primary';
+    var div = document.createElement('div');
+    div.className = 'toast ' + cls + ' text-white show';
+    div.style.cssText = 'min-width:200px;margin:5px;';
+    div.setAttribute('role', 'alert');
+    div.innerHTML = '<div class="toast-body">' + msg + '</div>';
+    document.getElementById('toast-container').appendChild(div);
+    setTimeout(function(){ div.remove(); }, 2500);
+}
+
+function confirmMsg(text, onOk) {
+    if (confirm(text)) onOk();
+}
+
+// ========== 车辆列表 ==========
+var currentPage = 1, currentKeyword = '';
+
+function loadData(page) {
+    currentPage = page;
+    currentKeyword = document.getElementById('search-keyword').value.trim();
+    var tbody = document.getElementById('table-body');
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5"><div class="spinner-border"></div></td></tr>';
+
+    var params = '?keyword=' + encodeURIComponent(currentKeyword) + '&page=' + page + '&page_size=10';
+    httpGet('/vehicles/api/list/' + params).then(function(res){
+        if (!res.status) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-5">加载失败：' + (res.error||'未知错误') + '</td></tr>';
+            return;
+        }
+        renderTable(res.data);
+    }).catch(function(err){
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-5">请求异常：' + err.message + '</td></tr>';
+        console.error('loadData error:', err);
+    });
+}
+
+function renderTable(d) {
+    var tbody = document.getElementById('table-body');
+    var html = '';
+    if (!d.list || d.list.length === 0) {
+        html = '<tr><td colspan="9" class="text-center text-muted py-5">暂无数据</td></tr>';
+    } else {
+        d.list.forEach(function(v){
+            var photo = v.photo_url
+                ? '<img src="' + v.photo_url + '" class="thumb" onerror="this.style.display=\'none\'">'
+                : '<span class="text-muted">无</span>';
+            var mc = v.has_monthly_card
+                ? '<span class="badge bg-success">月卡</span>'
+                : '<span class="text-muted">-</span>';
+            var statusBadge = v.status === '正常'
+                ? '<span class="badge bg-success">正常</span>'
+                : '<span class="badge bg-secondary">' + v.status + '</span>';
+            html += '<tr>' +
+                '<td>' + v.id + '</td>' +
+                '<td>' + photo + '</td>' +
+                '<td class="fw-bold text-primary">' + v.plate_number + '</td>' +
+                '<td>' + (v.owner || '-') + '</td>' +
+                '<td>' + (v.phone || '-') + '</td>' +
+                '<td>' + v.vehicle_type + '</td>' +
+                '<td>' + mc + '</td>' +
+                '<td>' + statusBadge + '</td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-outline-primary me-1" onclick="editItem(' + v.id + ')">编辑</button>' +
+                    '<button class="btn btn-sm btn-outline-danger" onclick="deleteItem(' + v.id + ')">删除</button>' +
+                '</td>' +
+                '</tr>';
+        });
+    }
+    tbody.innerHTML = html;
+    document.getElementById('pagination-info').textContent = '共 ' + d.total + ' 条';
+    renderPagination(d.total_pages, d.page);
+}
+
+function renderPagination(totalPages, current) {
+    var html = '';
+    if (current > 1) html += '<li class="page-item"><a class="page-link" href="javascript:loadData(' + (current-1) + ')">上一页</a></li>';
+    var start = Math.max(1, current-2), end = Math.min(totalPages, current+2);
+    for (var i=start; i<=end; i++) {
+        html += '<li class="page-item ' + (i===current?'active':'') + '"><a class="page-link" href="javascript:loadData(' + i + ')">' + i + '</a></li>';
+    }
+    if (current < totalPages) html += '<li class="page-item"><a class="page-link" href="javascript:loadData(' + (current+1) + ')">下一页</a></li>';
+    document.getElementById('pagination').innerHTML = html;
+}
+
+// ========== 表单 ==========
+function openForm() {
+    document.getElementById('vehicleForm').reset();
+    document.getElementById('form-id').value = '';
+    document.getElementById('err-plate_number').textContent = '';
+    document.getElementById('formTitle').textContent = '新增车辆';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
+}
+
+function editItem(id) {
+    httpGet('/vehicles/api/' + id + '/').then(function(res){
+        if (!res.status) { showToast('error', res.error); return; }
+        var v = res.data;
+        document.getElementById('form-id').value = v.id;
+        document.getElementById('id_plate_number').value = v.plate_number;
+        var f = document.getElementById('vehicleForm');
+        f.querySelector('[name="vehicle_type"]').value = v.vehicle_type;
+        f.querySelector('[name="status"]').value = v.status;
+        f.querySelector('[name="owner"]').value = v.owner;
+        f.querySelector('[name="phone"]').value = v.phone;
+        document.getElementById('formTitle').textContent = '编辑车辆';
+        document.getElementById('err-plate_number').textContent = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).show();
+    }).catch(function(err){ showToast('error', '请求失败：' + err.message); });
+}
+
+function saveForm() {
+    var f = document.getElementById('vehicleForm');
+    document.getElementById('err-plate_number').textContent = '';
+    var fd = new FormData(f);
+    httpPost('/vehicles/api/save/', fd).then(function(res){
+        if (res.status) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('formModal')).hide();
+            showToast('success', res.message || '保存成功');
+            loadData(currentPage);
+        } else {
+            if (res.errors) {
+                Object.keys(res.errors).forEach(function(k){
+                    var errEl = document.getElementById('err-' + k);
+                    if (errEl) errEl.textContent = res.errors[k].join('; ');
+                });
+            } else {
+                showToast('error', res.error || '保存失败');
+            }
+        }
+    }).catch(function(err){ showToast('error', '请求失败：' + err.message); });
+}
+
+function deleteItem(id) {
+    confirmMsg('确定删除这条车辆记录吗？此操作不可恢复。', function(){
+        httpPost('/vehicles/api/delete/', { id: id }).then(function(res){
+            if (res.status) { showToast('success', '删除成功'); loadData(currentPage); }
+            else showToast('error', res.error);
+        }).catch(function(err){ showToast('error', '删除失败：' + err.message); });
+    });
+}
+
+function resetSearch() {
+    document.getElementById('search-keyword').value = '';
+    loadData(1);
+}
+
+// 页面加载完成后立即触发
+document.addEventListener('DOMContentLoaded', function(){
+    loadData(1);
+});
+</script>
+{% endblock %}

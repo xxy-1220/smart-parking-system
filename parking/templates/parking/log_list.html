@@ -1,0 +1,77 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}操作日志 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="page-title mb-1">📝 操作日志</h4>
+            <small class="text-muted">系统内所有关键操作留痕</small>
+        </div>
+        <button class="btn btn-outline-primary btn-sm" onclick="loadData(currentPage)">🔄 刷新</button>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>时间</th>
+                        <th>操作人</th>
+                        <th>动作</th>
+                        <th>对象</th>
+                        <th>明细</th>
+                        <th>IP地址</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+            <small class="text-muted" id="pagination-info"></small>
+            <nav><ul class="pagination mb-0" id="pagination"></ul></nav>
+        </div>
+    </div>
+</div>
+
+<script>
+var currentPage = 1;
+
+function loadData(page) {
+    currentPage = page;
+    tableLoading('table-body', 6);
+
+    httpGet('/logs/api/list/', { page: page, page_size: 20 }).then(function (res) {
+        if (!res.status) { tableError('table-body', 6, res.error || '接口返回失败'); return; }
+
+        var d = res.data;
+        if (!d.list || d.list.length === 0) {
+            tableEmpty('table-body', 6, '暂无日志');
+        } else {
+            var html = '';
+            d.list.forEach(function (l) {
+                html += '<tr>' +
+                    '<td class="small">' + l.created_at + '</td>' +
+                    '<td class="fw-bold">' + l.operator + '</td>' +
+                    '<td><span class="badge bg-info">' + l.action + '</span></td>' +
+                    '<td class="small text-muted">' + (l.target_type || '-') + ' #' + (l.target_id || '-') + '</td>' +
+                    '<td class="small">' + (l.detail || '') + '</td>' +
+                    '<td class="small text-muted">' + (l.ip_address || '-') + '</td>' +
+                    '</tr>';
+            });
+            document.getElementById('table-body').innerHTML = html;
+        }
+
+        document.getElementById('pagination-info').textContent = '共 ' + d.total + ' 条';
+        renderPagination('pagination', d.total_pages, d.page, loadData);
+    }).catch(function (err) {
+        tableError('table-body', 6, err.message);
+        console.error('log load error', err);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () { loadData(1); });
+</script>
+{% endblock %}

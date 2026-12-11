@@ -1,0 +1,114 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}计费规则 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="page-title mb-1">⚙️ 计费规则</h4>
+            <small class="text-muted">默认规则在视图 settings.BUSINESS_CONFIG 中也可配置</small>
+        </div>
+        <button class="btn btn-primary" onclick="openForm()">➕ 新增规则</button>
+    </div>
+
+    <!-- 计费规则说明 -->
+    <div class="alert alert-info small">
+        <strong>默认计费规则：</strong>免费 15 分钟；首小时 5 元；之后 2 元/小时；按 15 分钟向上取整；单日封顶 30 元；跨天按自然日分别计算。
+    </div>
+
+    <div class="card shadow-sm">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th><th>规则名称</th><th>适用车场</th><th>免费分钟</th>
+                    <th>首小时</th><th>后续/小时</th><th>取整单位</th><th>日封顶</th><th>默认</th><th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rules %}
+                <tr>
+                    <td>{{ r.id }}</td>
+                    <td class="fw-bold">{{ r.name }}</td>
+                    <td>{{ r.parking_lot.name|default:"全部车场" }}</td>
+                    <td>{{ r.free_minutes }}分钟</td>
+                    <td>¥{{ r.first_hour_price }}</td>
+                    <td>¥{{ r.following_price_per_hour }}</td>
+                    <td>{{ r.round_up_unit }}分钟</td>
+                    <td class="text-danger fw-bold">¥{{ r.daily_cap }}</td>
+                    <td>{% if r.is_default %}<span class="badge bg-success">默认</span>{% endif %}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick="editItem({{ r.id }})">编辑</button>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="10" class="text-center text-muted py-5">暂无规则</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="formModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="formTitle">新增计费规则</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="ruleForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="id" id="form-id">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label">规则名称</label><input class="form-control" name="name" required></div>
+                        <div class="col-md-6">
+                            <label class="form-label">适用车场</label>
+                            <select class="form-select" name="parking_lot">
+                                <option value="">全部车场（不选）</option>
+                                {% for pl in parking_lots %}<option value="{{ pl.id }}">{{ pl.name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4"><label class="form-label">免费时长(分钟)</label><input type="number" class="form-control" name="free_minutes" value="15"></div>
+                        <div class="col-md-4"><label class="form-label">首小时单价(元)</label><input type="number" step="0.01" class="form-control" name="first_hour_price" value="5"></div>
+                        <div class="col-md-4"><label class="form-label">后续单价(元/小时)</label><input type="number" step="0.01" class="form-control" name="following_price_per_hour" value="2"></div>
+                        <div class="col-md-4"><label class="form-label">向上取整单位(分钟)</label><input type="number" class="form-control" name="round_up_unit" value="15"></div>
+                        <div class="col-md-4"><label class="form-label">单日封顶(元)</label><input type="number" step="0.01" class="form-control" name="daily_cap" value="30"></div>
+                        <div class="col-md-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" name="is_default" type="checkbox"><label class="form-check-label">作为默认规则</label></div></div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="saveForm()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function openForm(){ $('#ruleForm')[0].reset(); $('#form-id').val(''); $('#formTitle').text('新增计费规则'); $('#formModal').modal('show'); }
+function editItem(id){
+    var tr = $('button[onclick*="editItem('+id+')"]').closest('tr');
+    var tds = tr.find('td');
+    $('#form-id').val(id);
+    var cells = tr.find('td');
+    $('#ruleForm [name="name"]').val($(cells[1]).text());
+    $('#ruleForm [name="free_minutes"]').val(parseInt($(cells[3]).text()));
+    $('#ruleForm [name="first_hour_price"]').val(parseFloat($(cells[4]).text().replace('¥','')));
+    $('#ruleForm [name="following_price_per_hour"]').val(parseFloat($(cells[5]).text().replace('¥','')));
+    $('#ruleForm [name="round_up_unit"]').val(parseInt($(cells[6]).text()));
+    $('#ruleForm [name="daily_cap"]').val(parseFloat($(cells[7]).text().replace('¥','')));
+    $('#ruleForm [name="is_default"]').prop('checked', $(cells[8]).text().indexOf('默认')>=0);
+    $('#formTitle').text('编辑计费规则');
+    $('#formModal').modal('show');
+}
+function saveForm(){
+    $.post('/billing-rules/api/save/', $('#ruleForm').serialize(), function(res){
+        if (res.status) { showToast('success', '保存成功'); location.reload(); }
+        else alert(res.error + '\n' + (res.errors ? JSON.stringify(res.errors) : ''));
+    });
+}
+</script>
+{% endblock %}

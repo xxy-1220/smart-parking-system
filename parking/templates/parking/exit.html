@@ -1,0 +1,252 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}车辆出场 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4">
+        <h4 class="page-title mb-1">🔴 车辆出场结算</h4>
+        <small class="text-muted">抓拍 → 自动配对入场记录 → 计算费用 → 完成结算</small>
+    </div>
+
+    <div class="row g-3">
+        <!-- 摄像头区 -->
+        <div class="col-lg-7">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">出场摄像头</h6>
+                </div>
+                <div class="card-body">
+                    <div class="camera-wrapper">
+                        <video id="video" autoplay playsinline muted></video>
+                        <div id="placeholder" class="camera-placeholder">
+                            <div class="text-center text-muted">
+                                <div style="font-size:60px;">📷</div>
+                                <p>点击下方"启用摄像头"开始出场识别</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                        <button class="btn btn-primary" onclick="startCamera()">🎥 启用摄像头</button>
+                        <button class="btn btn-success" onclick="doExit()" disabled>📸 抓拍并结算</button>
+                        <label class="btn btn-outline-secondary">
+                            📁 上传出场图片测试
+                            <input type="file" accept="image/*" onchange="uploadExit(this)" style="display:none;">
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结算结果 -->
+        <div class="col-lg-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">结算信息</h6>
+                </div>
+                <div class="card-body" id="settle-result">
+                    <div class="text-center text-muted py-5">
+                        <div style="font-size:40px;">💰</div>
+                        <p>等待出场结算...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 在场车辆列表 -->
+    <div class="card shadow-sm mt-3">
+        <div class="card-header bg-white d-flex justify-content-between">
+            <h6 class="mb-0">🅿️ 当前在场车辆</h6>
+            <button class="btn btn-sm btn-outline-primary" onclick="loadParking()">🔄 刷新</button>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-sm mb-0 align-middle">
+                <thead class="table-light">
+                    <tr><th>车牌</th><th>入场时间</th><th>已在场</th><th>月卡</th><th>操作</th></tr>
+                </thead>
+                <tbody id="parking-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 人工补录入场时间弹窗（无入场记录时） -->
+<div class="modal fade" id="noEntryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">⚠️ 无入场记录</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="noentry-plate" class="h5 text-center fw-bold text-primary"></p>
+                <p class="text-muted text-center">请补录入场时间后完成结算</p>
+                <div class="mb-3">
+                    <label class="form-label">入场时间</label>
+                    <input type="datetime-local" id="manual-entry-time" class="form-control">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">出场时间（可留空，取当前时间）</label>
+                    <input type="datetime-local" id="manual-exit-time" class="form-control">
+                </div>
+                <img id="noentry-img" class="img-fluid rounded border d-none">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveManualSettle()">补录并结算</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+var videoStream = null;
+var manualPlate = '';
+var pendingRecordId = null;
+
+async function startCamera() {
+    try {
+        videoStream = await navigator.mediaDevices.getUserMedia({video:true});
+        document.getElementById('video').srcObject = videoStream;
+        document.getElementById('video').style.display='block';
+        document.getElementById('placeholder').style.display='none';
+        document.getElementById('btn-success')?.remove();
+        document.querySelector('[onclick="doExit()"]').disabled=false;
+    } catch(e) { alert('摄像头启用失败: '+e.message); }
+}
+
+function uploadExit(input) {
+    if (!input.files[0]) return;
+    doExitRecognize(input.files[0]);
+}
+
+async function doExit() {
+    var video = document.getElementById('video');
+    var canvas = document.createElement('canvas');
+    canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+    canvas.getContext('2d').drawImage(video,0,0);
+    canvas.toBlob(blob => doExitRecognize(blob), 'image/jpeg', 0.9);
+}
+
+function doExitRecognize(blob) {
+    var formData = new FormData();
+    formData.append('image', blob, 'exit.jpg');
+
+    fetch('/exit/api/recognize/', {
+        method:'POST', headers:{'X-CSRFToken': getCookie('csrftoken')}, body: formData
+    }).then(r=>r.json()).then(res=> renderExitResult(res)).catch(e=>alert('请求失败: '+e));
+}
+
+function renderExitResult(res) {
+    var box = document.getElementById('settle-result');
+    if (!res.status) {
+        var err = res.error || {};
+        var msg = typeof err === 'string' ? err : (err.message || '出场识别失败');
+        var plate = err.plate || '';
+        var img = err.exit_image_url || '';
+        manualPlate = plate;
+
+        var html = '<div class="alert alert-warning mb-3">'+msg+'</div>';
+        if (img) html += '<img src="'+img+'" class="img-fluid rounded border mb-3">';
+        if (plate && msg.indexOf('无入场') >= 0) {
+            html += '<button class="btn btn-primary w-100" onclick="showNoEntryModal(\''+plate+'\',\''+img+'\')">✏️ 补录入场时间结算</button>';
+        }
+        box.innerHTML = html;
+        loadParking();
+        return;
+    }
+
+    var d = res.data;
+    var badgeClass = d.is_monthly_free ? 'success' : (d.amount===0 ? 'info' : 'primary');
+    box.innerHTML =
+        '<div class="alert alert-'+badgeClass+' mb-3">✅ '+d.message+'</div>' +
+        '<img src="'+d.exit_image_url+'" class="img-fluid rounded border mb-3">' +
+        '<table class="table table-sm table-borderless">' +
+        '<tr><th>车牌号</th><td class="fw-bold text-primary fs-5">'+d.plate+'</td></tr>' +
+        '<tr><th>入场时间</th><td>'+d.entry_time+'</td></tr>' +
+        '<tr><th>出场时间</th><td>'+d.exit_time+'</td></tr>' +
+        '<tr><th>停车时长</th><td class="fw-bold">'+d.duration+'</td></tr>' +
+        '<tr><th>应收金额</th><td class="fw-bold text-danger fs-4">¥'+d.amount.toFixed(2)+'</td></tr>' +
+        '<tr><th>状态</th><td><span class="badge bg-'+badgeClass+'">'+d.status+'</span></td></tr>' +
+        '</table>' +
+        (d.billing_detail ? '<div class="mt-3"><small class="text-muted">计费明细：</small><pre class="bg-light p-2 rounded small">'+d.billing_detail+'</pre></div>' : '');
+    loadParking();
+}
+
+function showNoEntryModal(plate, img) {
+    manualPlate = plate;
+    $('#noentry-plate').text(plate);
+    $('#manual-entry-time').val(new Date().toISOString().slice(0,16));
+    $('#manual-exit-time').val(new Date().toISOString().slice(0,16));
+    if (img) $('#noentry-img').attr('src', img).removeClass('d-none');
+    $('#noEntryModal').modal('show');
+}
+
+function saveManualSettle() {
+    var entryTime = $('#manual-entry-time').val().replace('T',' ')+':00';
+    var exitTime = $('#manual-exit-time').val().replace('T',' ')+':00';
+    // 先创建/查找在场记录再结算
+    $.post('/entry/api/confirm/', {
+        plate: manualPlate, entry_time: entryTime,
+        csrfmiddlewaretoken: getCookie('csrftoken')
+    }, function(res){
+        if (res.status) {
+            pendingRecordId = res.data.record_id;
+            var recordId = res.data.record_id;
+            $.post('/exit/api/settle/', {
+                record_id: recordId, csrfmiddlewaretoken: getCookie('csrftoken')
+            }, function(res2){
+                $('#noEntryModal').modal('hide');
+                renderExitResult({status: true, data: res2.data});
+            });
+        } else { alert('创建入场记录失败: '+res.error); }
+    });
+}
+
+function loadParking() {
+    $.get('/records/api/list/', {status:'parking', page:1, page_size:50}, function(res){
+        if (!res.status) return;
+        var tbody = $('#parking-tbody').empty();
+        if (res.data.list.length === 0) {
+            tbody.html('<tr><td colspan="5" class="text-center text-muted py-3">当前无在场车辆</td></tr>');
+            return;
+        }
+        var now = new Date();
+        res.data.list.forEach(function(r){
+            var entry = new Date(r.entry_time.replace(' ','T'));
+            var minutes = Math.floor((now - entry) / 60000);
+            var dur = minutes < 60 ? minutes+'分钟' : Math.floor(minutes/60)+'小时'+(minutes%60)+'分';
+            tbody.append('<tr>' +
+                '<td class="fw-bold text-primary">'+r.plate_number+'</td>' +
+                '<td>'+r.entry_time+'</td>' +
+                '<td class="text-warning">'+dur+'</td>' +
+                '<td><button class="btn btn-sm btn-outline-success" onclick="manualSettle(\''+r.id+'\')">手动结算</button></td>' +
+                '</tr>');
+        });
+    });
+}
+
+function manualSettle(id) {
+    if (!confirm('确认手动结算该车辆出场？')) return;
+    $.post('/exit/api/settle/', {record_id: id, csrfmiddlewaretoken: getCookie('csrftoken')}, function(res){
+        alert(res.message ? res.message : '结算完成');
+        if (res.status) renderExitResult({status:true, data:res.data});
+        loadParking();
+    });
+}
+
+function getCookie(name) {
+    var c = null;
+    document.cookie.split(';').forEach(function(x){
+        x = x.trim();
+        if (x.startsWith(name+'=')) c = decodeURIComponent(x.substring(name.length+1));
+    });
+    return c;
+}
+
+$(window).on('beforeunload', function(){ if(videoStream) videoStream.getTracks().forEach(function(t){t.stop();}); });
+loadParking();
+</script>
+{% endblock %}

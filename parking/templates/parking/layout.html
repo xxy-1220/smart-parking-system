@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body %}
+<div class="app-root">
+    <!-- 顶部导航 -->
+    <header class="topbar">
+        <a class="topbar-brand" href="{% url 'dashboard' %}">
+            <span class="brand-icon">🅿️</span>
+            <span>智慧停车管理系统</span>
+        </a>
+        <div class="topbar-right">
+            <span class="user-info">👤 {{ user.username }}</span>
+            <a class="topbar-logout" href="{% url 'log_list' %}">操作日志</a>
+            <a class="topbar-logout" href="{% url 'logout' %}">退出</a>
+        </div>
+    </header>
+
+    <!-- 侧边栏 + 主内容（flex 布局） -->
+    <div class="layout-body">
+        <aside class="sidebar">
+            <nav>
+                <div class="sidebar-group">
+                    <div class="sidebar-group-title">📊 运营中心</div>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
+                        数据看板
+                    </a>
+                </div>
+                <div class="sidebar-group">
+                    <div class="sidebar-group-title">🚗 现场作业</div>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'entry_page' %}active{% endif %}" href="{% url 'entry_page' %}">
+                        车辆入场
+                    </a>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'exit_page' %}active{% endif %}" href="{% url 'exit_page' %}">
+                        车辆出场
+                    </a>
+                </div>
+                <div class="sidebar-group">
+                    <div class="sidebar-group-title">📁 档案管理</div>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'vehicle_list' %}active{% endif %}" href="{% url 'vehicle_list' %}">
+                        车辆档案
+                    </a>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'monthly_card_list' %}active{% endif %}" href="{% url 'monthly_card_list' %}">
+                        月卡管理
+                    </a>
+                </div>
+                <div class="sidebar-group">
+                    <div class="sidebar-group-title">📋 业务台账</div>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'record_list' %}active{% endif %}" href="{% url 'record_list' %}">
+                        停车记录
+                    </a>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'anomaly_list' %}active{% endif %}" href="{% url 'anomaly_list' %}">
+                        异常台账
+                    </a>
+                </div>
+                <div class="sidebar-group">
+                    <div class="sidebar-group-title">⚙️ 系统设置</div>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'parking_lot_list' %}active{% endif %}" href="{% url 'parking_lot_list' %}">
+                        车场管理
+                    </a>
+                    <a class="sidebar-item {% if request.resolver_match.url_name == 'billing_rule_list' %}active{% endif %}" href="{% url 'billing_rule_list' %}">
+                        计费规则
+                    </a>
+                </div>
+            </nav>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="content-area">
+            {% if messages %}
+            <div class="container-fluid mt-3">
+                {% for msg in messages %}
+                <div class="alert alert-{{ msg.tags }} alert-dismissible fade show">
+                    {{ msg }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<!-- 通用 Toast 容器 -->
+<div id="toast-container" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+
+<!-- 通用弹窗 Modal -->
+<div class="modal fade" id="commonModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="commonModalTitle">标题</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="commonModalBody"></div>
+            <div class="modal-footer" id="commonModalFooter">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="commonModalConfirm">确定</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

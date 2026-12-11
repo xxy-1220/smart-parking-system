@@ -1,0 +1,219 @@
+{% extends "parking/layout.html" %}
+{% load static %}
+
+{% block title %}停车记录 - 智慧停车管理系统{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="page-title mb-1">📋 停车记录台账</h4>
+            <small class="text-muted">所有停车记录，支持筛选、分页、导出</small>
+        </div>
+        <button class="btn btn-success" onclick="exportExcel()">📥 导出 Excel</button>
+    </div>
+
+    <!-- 筛选栏 -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">车牌号</label>
+                    <input type="text" id="f-plate" class="form-control" placeholder="车牌号"
+                           onkeydown="if(event.key==='Enter')loadData(1)">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">状态</label>
+                    <select id="f-status" class="form-select">
+                        <option value="">全部</option>
+                        <option value="parking">在场</option>
+                        <option value="charged">已收费</option>
+                        <option value="free">免费</option>
+                        <option value="monthly">月卡</option>
+                        <option value="anomaly">异常</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">开始日期</label>
+                    <input type="date" id="f-start" class="form-control">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">结束日期</label>
+                    <input type="date" id="f-end" class="form-control">
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-primary" onclick="loadData(1)">🔍 查询</button>
+                    <button class="btn btn-outline-secondary" onclick="resetFilter()">重置</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 表格 -->
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>车牌号</th>
+                        <th>车主</th>
+                        <th>入场时间</th>
+                        <th>出场时间</th>
+                        <th>时长</th>
+                        <th>金额</th>
+                        <th>状态</th>
+                        <th>来源</th>
+                        <th>操作员</th>
+                        <th style="width:200px">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+            <small class="text-muted" id="pagination-info"></small>
+            <nav><ul class="pagination mb-0" id="pagination"></ul></nav>
+        </div>
+    </div>
+</div>
+
+<!-- 记录详情弹窗 -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">停车记录详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="detail-body"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+var currentPage = 1;
+var allRows = {};   // id -> row 缓存，供详情使用
+
+function getFilter() {
+    return {
+        plate: document.getElementById('f-plate').value.trim(),
+        status: document.getElementById('f-status').value,
+        start_date: document.getElementById('f-start').value,
+        end_date: document.getElementById('f-end').value
+    };
+}
+
+function loadData(page) {
+    currentPage = page;
+    tableLoading('table-body', 11);
+
+    var params = getFilter();
+    params.page = page;
+    params.page_size = 15;
+
+    httpGet('/records/api/list/', params).then(function (res) {
+        if (!res.status) { tableError('table-body', 11, res.error || '接口返回失败'); return; }
+
+        var d = res.data;
+        var tbody = document.getElementById('table-body');
+        allRows = {};
+
+        if (!d.list || d.list.length === 0) {
+            tableEmpty('table-body', 11, '暂无记录');
+        } else {
+            var badge = { parking: 'primary', charged: 'success', free: 'info', monthly: 'warning', anomaly: 'danger' };
+            var html = '';
+            d.list.forEach(function (r) {
+                allRows[r.id] = r;
+                var cls = badge[r.status] || 'secondary';
+                html += '<tr>' +
+                    '<td>' + r.id + '</td>' +
+                    '<td class="fw-bold text-primary">' + r.plate_number + '</td>' +
+                    '<td>' + (r.owner || '-') + '</td>' +
+                    '<td>' + r.entry_time + '</td>' +
+                    '<td>' + (r.exit_time || '-') + '</td>' +
+                    '<td>' + r.duration + '</td>' +
+                    '<td class="fw-bold text-danger">¥' + Number(r.amount).toFixed(2) + '</td>' +
+                    '<td><span class="badge bg-' + cls + '">' + r.status_display + '</span></td>' +
+                    '<td>' + r.source + '</td>' +
+                    '<td>' + (r.operator || '-') + '</td>' +
+                    '<td>' +
+                        '<button class="btn btn-sm btn-outline-primary me-1" onclick="viewDetail(' + r.id + ')">详情</button>' +
+                        (r.status === 'parking' ? '<button class="btn btn-sm btn-outline-success me-1" onclick="manualSettle(' + r.id + ')">结算</button>' : '') +
+                        '<button class="btn btn-sm btn-outline-danger" onclick="deleteRecord(' + r.id + ')">删除</button>' +
+                    '</td></tr>';
+            });
+            tbody.innerHTML = html;
+        }
+
+        document.getElementById('pagination-info').textContent = '共 ' + d.total + ' 条';
+        renderPagination('pagination', d.total_pages, d.page, loadData);
+    }).catch(function (err) {
+        tableError('table-body', 11, err.message);
+        console.error('loadData error', err);
+    });
+}
+
+function viewDetail(id) {
+    var r = allRows[id];
+    if (!r) return;
+    var html = '<table class="table table-sm">' +
+        '<tr><th style="width:110px">车牌号</th><td class="fw-bold text-primary">' + r.plate_number + '</td></tr>' +
+        '<tr><th>车主</th><td>' + (r.owner || '-') + '</td></tr>' +
+        '<tr><th>入场时间</th><td>' + r.entry_time + '</td></tr>' +
+        '<tr><th>出场时间</th><td>' + (r.exit_time || '未出场') + '</td></tr>' +
+        '<tr><th>停车时长</th><td>' + r.duration + '</td></tr>' +
+        '<tr><th>应收金额</th><td class="text-danger fw-bold">¥' + Number(r.amount).toFixed(2) + '</td></tr>' +
+        '<tr><th>状态</th><td>' + r.status_display + '</td></tr>' +
+        '<tr><th>来源</th><td>' + r.source + '</td></tr>' +
+        '<tr><th>操作员</th><td>' + (r.operator || '-') + '</td></tr>' +
+        '</table>';
+    if (r.entry_image_url || r.exit_image_url) {
+        html += '<div class="row g-2">';
+        if (r.entry_image_url) html += '<div class="col-6"><div class="small text-muted mb-1">入口抓拍</div><img src="' + r.entry_image_url + '" class="img-fluid rounded border"></div>';
+        if (r.exit_image_url) html += '<div class="col-6"><div class="small text-muted mb-1">出口抓拍</div><img src="' + r.exit_image_url + '" class="img-fluid rounded border"></div>';
+        html += '</div>';
+    }
+    document.getElementById('detail-body').innerHTML = html;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
+}
+
+function manualSettle(id) {
+    confirmMsg('确认手动结算该车辆出场？系统将按当前时间计算费用。', function () {
+        httpPost('/exit/api/settle/', { record_id: id }).then(function (res) {
+            if (res.status) { showToast('success', '结算成功'); loadData(currentPage); }
+            else showToast('error', res.error || '结算失败');
+        }).catch(function (err) { showToast('error', '结算失败：' + err.message); });
+    });
+}
+
+function deleteRecord(id) {
+    confirmMsg('确定删除该记录吗？此操作不可恢复。', function () {
+        httpPost('/records/api/' + id + '/delete/', {}).then(function (res) {
+            if (res.status) { showToast('success', '删除成功'); loadData(currentPage); }
+            else showToast('error', res.error || '删除失败');
+        }).catch(function (err) { showToast('error', '删除失败：' + err.message); });
+    });
+}
+
+function exportExcel() {
+    var f = getFilter();
+    var qs = [];
+    Object.keys(f).forEach(function (k) {
+        if (f[k]) qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(f[k]));
+    });
+    window.open('/records/api/export/' + (qs.length ? '?' + qs.join('&') : ''), '_blank');
+}
+
+function resetFilter() {
+    document.getElementById('f-plate').value = '';
+    document.getElementById('f-status').value = '';
+    document.getElementById('f-start').value = '';
+    document.getElementById('f-end').value = '';
+    loadData(1);
+}
+
+document.addEventListener('DOMContentLoaded', function () { loadData(1); });
+</script>
+{% endblock %}

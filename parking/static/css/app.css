@@ -1,0 +1,230 @@
+/* =====================================================
+   智慧停车管理系统 - 自定义样式
+   ===================================================== */
+
+/* === 全局重置 === */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+}
+a { text-decoration: none; }
+
+/* === 登录页 === */
+.login-container {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    padding: 20px;
+}
+.login-card {
+    width: 420px;
+    max-width: 100%;
+    background: white;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+    padding: 40px;
+}
+.login-header { text-align: center; margin-bottom: 30px; }
+.login-title { font-size: 24px; font-weight: 700; color: #1e293b; margin: 0; }
+.login-subtitle { font-size: 13px; color: #64748b; margin: 5px 0 0; }
+.captcha-img { height: 48px; border-radius: 0 6px 6px 0; cursor: pointer; border: 1px solid #ced4da; border-left: none; }
+.login-btn { background: linear-gradient(135deg, #667eea, #2563eb); border: none; border-radius: 10px; font-weight: 600; padding: 12px; color: white; }
+.login-btn:hover { opacity: 0.9; }
+.login-footer { text-align: center; margin-top: 20px; }
+
+/* ========================================================
+   主布局 - 顶部栏 + 侧边栏 + 主内容
+   ======================================================== */
+
+/* 根容器：flex 纵列 */
+.app-root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* 顶部栏 - 固定高度 56px */
+.topbar {
+    height: 56px;
+    background: linear-gradient(90deg, #2563eb, #4f46e5);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    flex-shrink: 0;
+    z-index: 1000;
+}
+.topbar-brand {
+    color: white;
+    text-decoration: none;
+    font-size: 18px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.brand-icon { font-size: 26px; }
+.topbar-brand:hover { color: white; opacity: 0.9; }
+
+.topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+.user-info { font-size: 14px; opacity: 0.9; }
+.topbar-logout {
+    color: white;
+    text-decoration: none;
+    font-size: 14px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    transition: background 0.2s;
+    background: rgba(255,255,255,0.15);
+}
+.topbar-logout:hover { background: rgba(255,255,255,0.25); color: white; }
+
+/* 下方区域：侧边栏 + 主内容（flex 横列） */
+.layout-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+}
+
+/* ========================================================
+   侧边栏 - 纯白背景，绝不继承顶栏蓝色
+   ======================================================== */
+.sidebar {
+    width: 220px;
+    background: #ffffff;          /* 强制白色 */
+    border-right: 1px solid #e2e8f0;
+    overflow-y: auto;
+    flex-shrink: 0;
+    box-shadow: 2px 0 6px rgba(0,0,0,0.04);
+    height: 100%;                 /* 撑满父容器 */
+    color: #334155;              /* 默认文字颜色 */
+}
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+.sidebar-group { padding: 14px 0; }
+.sidebar-group + .sidebar-group { border-top: 1px solid #f1f5f9; }
+.sidebar-group:first-child { padding-top: 10px; }
+
+.sidebar-group-title {
+    padding: 0 20px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.sidebar-item {
+    display: block;
+    padding: 10px 20px;
+    color: #475569;               /* 深灰文字 */
+    font-size: 14px;
+    font-weight: 500;
+    border-left: 3px solid transparent;
+    transition: all 0.15s ease;
+    text-decoration: none;
+    line-height: 1.5;
+    background: transparent;
+}
+.sidebar-item:hover {
+    background: #f1f5f9;
+    color: #2563eb;
+    border-left-color: #93c5fd;
+    text-decoration: none;
+}
+.sidebar-item.active {
+    background: #eff6ff;          /* 淡蓝底色 */
+    color: #2563eb;
+    font-weight: 600;
+    border-left-color: #2563eb;  /* 蓝色左边条 */
+}
+
+/* ========================================================
+   主内容区
+   ======================================================== */
+.content-area {
+    flex: 1;
+    overflow-y: auto;
+    background: #f1f5f9;
+    padding: 16px;
+}
+
+/* ========================================================
+   指标卡
+   ======================================================== */
+.metric-card {
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    transition: transform 0.2s;
+    border: none;
+    background: white;
+}
+.metric-card:hover { transform: translateY(-3px); }
+.metric-icon { font-size: 36px; margin-right: 15px; opacity: 0.9; }
+.metric-body { flex: 1; }
+.metric-value { font-size: 24px; font-weight: 700; }
+.metric-label { font-size: 12px; opacity: 0.9; margin-top: 2px; }
+.bg-gradient-danger { background: linear-gradient(135deg, #f97316, #dc2626) !important; }
+
+/* ========================================================
+   表格/缩略图
+   ======================================================== */
+.thumb { width: 48px; height: 32px; object-fit: cover; border-radius: 4px; border: 1px solid #e2e8f0; }
+
+/* ========================================================
+   摄像头
+   ======================================================== */
+.camera-wrapper {
+    position: relative;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    height: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.camera-wrapper video, .camera-wrapper img {
+    width: 100%; height: 100%; object-fit: contain;
+}
+.camera-placeholder {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%; height: 100%;
+    background: #1e293b;
+}
+
+/* ========================================================
+   页面标题
+   ======================================================== */
+.page-title { font-weight: 700; color: #1e293b; }
+
+/* ========================================================
+   Toast
+   ======================================================== */
+.toast-container { z-index: 9999; }
+
+/* ========================================================
+   响应式
+   ======================================================== */
+@media (max-width: 992px) {
+    .sidebar { display: none; }
+}
