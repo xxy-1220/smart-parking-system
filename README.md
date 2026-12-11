@@ -113,7 +113,7 @@
 | DOM 操作 | 原生 JS `fetch` + jQuery 3.7.1（仅现场作业页） | — |
 | Excel | openpyxl | 3.x |
 | 图片处理 | Pillow | 10.x |
-| 车牌识别 | hyperlpr3（可选） | 0.1.x |
+| 车牌识别 | hyperlpr3（已集成真实识别，缺失时降级模拟） | 0.1.3 |
 
 安装依赖：
 
@@ -323,9 +323,13 @@ amount, minutes, detail = calculate_parking_fee(entry_time, exit_time)
 
 ### `parking/utils/plate.py` —— 车牌识别
 
-- 优先调用 `hyperlpr3`，识别成功且通过中国车牌正则校验才返回
-- 未安装或识别异常时自动降级为**模拟识别**（随机生成合规车牌与置信度），保证演示链路不中断
-- 返回结构：`{plate, confidence, elapsed, box, success, method}`
+- 优先调用 `hyperlpr3` 的 `LicensePlateCatcher`，识别结果需通过中国车牌正则校验才返回
+- **识别器单例缓存**：模型只在首次调用时加载（约 1.2s），后续每次识别约 0.09s
+- **Windows 模型路径修正**：hyperlpr3 用 `HOMEPATH`（不含盘符）拼接模型目录，会随运行盘符漂移；模块内将其固定为绝对用户目录 `~/.hyperlpr3`
+- **中文路径兼容**：用 `np.fromfile` + `cv2.imdecode` 读图，避开 `cv2.imread` 在中文路径下返回 `None` 的问题
+- **小图自动放大**：短边不足 400px 时等比放大到 800px，提升小尺寸抓拍图的检出率
+- 未安装 `hyperlpr3` 或识别异常时自动降级为**模拟识别**（随机生成合规车牌），保证演示链路不中断
+- 返回结构：`{plate, confidence, elapsed, box, success, method}`，`method` 可区分 `hyperlpr3` / `mock`
 - 附带 `validate_plate_format()` / `normalize_plate()` 两个工具函数
 
 ### `parking/utils/billing.py` —— 计费
@@ -398,7 +402,10 @@ python manage.py migrate
 必须通过 `http://127.0.0.1:8000` 或 `http://localhost:8000` 访问，并在浏览器地址栏授权摄像头权限。用局域网 IP 访问时浏览器会禁用 `getUserMedia`。
 
 **Q：识别出来的车牌每次都变？**
-说明当前走的是模拟识别（`method=mock`）。执行 `pip install hyperlpr3` 后重启服务即可启用真实识别；也可在入场 / 出场页使用「上传图片测试」验证识别链路。
+说明当前走的是**模拟识别降级**（返回值里 `method=mock`）。原因通常是 `hyperlpr3` 未安装或模型文件缺失。执行 `pip install hyperlpr3`，并确认 `~/.hyperlpr3/20230229/onnx/` 下存在 4 个 `.onnx` 模型文件（首次导入会自动下载约 12MB），重启服务即可启用真实识别。识别成功后耗时约 0.09s、置信度通常在 0.99 以上。
+
+**Q：Windows 上首次识别报 `PermissionError: 另一个程序正在使用此文件`？**
+这是 hyperlpr3 下载模型后未能删除临时 zip 导致的（文件句柄未释放）。模型其实已解压完成，手动删除 `%USERPROFILE%\.hyperlpr3\*.zip` 后重试即可，本项目已通过固定 `HOMEPATH` 避免模型重复下载。
 
 **Q：页面一直显示「加载中」？**
 列表页数据由 `common.js` 的 `httpGet` 拉取。请按 `Ctrl + Shift + R` 强制刷新以更新缓存的旧脚本；若仍失败，表格会显示红色错误原因（不会再无限转圈）。
