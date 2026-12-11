@@ -223,6 +223,33 @@ a { text-decoration: none; }
 .toast-container { z-index: 9999; }
 
 /* ========================================================
+   全屏加载遮罩（识别中）
+   ======================================================== */
+.loading-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.45);
+}
+.loading-overlay .loading-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 28px 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.loading-overlay .loading-text {
+    font-size: 14px;
+    color: #475569;
+}
+
+/* ========================================================
    响应式
    ======================================================== */
 @media (max-width: 992px) {

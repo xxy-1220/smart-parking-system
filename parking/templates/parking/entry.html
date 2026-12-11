@@ -160,7 +160,7 @@ function doRecognize(blob, manualPlate) {
     formData.append('image', blob, 'capture.jpg');
     if (manualPlate) formData.append('manual_plate', manualPlate);
 
-    var box = bootboxProgress('正在识别中...');
+    showLoading('正在识别中...');
     fetch('/entry/api/recognize/', {
         method: 'POST',
         headers: { 'X-CSRFToken': getCookie('csrftoken') },
@@ -168,9 +168,9 @@ function doRecognize(blob, manualPlate) {
     }).then(r => r.json()).then(res => {
         renderRecognizeResult(res);
     }).catch(err => {
-        alert('请求失败: ' + err);
+        showToast('error', '识别请求失败: ' + err.message);
     }).finally(() => {
-        box.modal('hide');
+        hideLoading();
         loadRecentEntries();
     });
 }
@@ -258,10 +258,25 @@ function loadRecentEntries() {
     });
 }
 
-function bootboxProgress(msg) {
-    var div = $('<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-sm modal-dialog-centered"><div class="modal-content"><div class="modal-body text-center"><div class="spinner-border text-primary"></div><div class="mt-2">'+msg+'</div></div></div></div></div>');
-    div.modal('show');
-    return div;
+/* 纯 CSS 遮罩，不依赖 Bootstrap 模态动画，避免 show/hide 竞态导致遮罩不消失 */
+function showLoading(msg) {
+    var el = document.getElementById('loading-overlay');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'loading-overlay';
+        el.className = 'loading-overlay';
+        el.innerHTML = '<div class="loading-card">' +
+            '<div class="spinner-border text-primary"></div>' +
+            '<div class="loading-text"></div></div>';
+        document.body.appendChild(el);
+    }
+    el.querySelector('.loading-text').textContent = msg || '处理中...';
+    el.style.display = 'flex';
+}
+
+function hideLoading() {
+    var el = document.getElementById('loading-overlay');
+    if (el) el.style.display = 'none';
 }
 
 function getCookie(name) {
